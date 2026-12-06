@@ -111,7 +111,16 @@ input[type=color]{width:100%;height:28px;padding:1px 3px;border:1px solid var(--
 #zoomBox span{min-width:46px;text-align:center;font-size:11.5px;color:var(--sub)}
 
 /* inspector */
-#insp{background:var(--panel);border-left:1px solid var(--line);padding:12px;overflow:auto}
+#rside{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--panel);border-left:1px solid var(--line);position:relative}
+#insp{flex:1;min-height:0;background:var(--panel);padding:12px;overflow:auto}
+#neko{flex:none;position:relative;padding:0 10px 6px;text-align:right;border-top:1px solid #eef1f5}
+#neko[hidden]{display:none}
+#nekoImg{width:178px;height:auto;cursor:pointer;user-select:none;-webkit-user-drag:none}
+#nekoSay{position:absolute;right:14px;bottom:calc(100% - 26px);max-width:230px;background:#fff;border:1.6px solid var(--ink);border-radius:12px;padding:6px 10px;font-size:12.5px;line-height:1.45;color:var(--ink);box-shadow:0 2px 8px rgba(20,30,45,.18);opacity:0;transform:translateY(4px);transition:opacity .25s,transform .25s;pointer-events:none;z-index:5;text-align:left}
+#nekoSay.on{opacity:1;transform:none}
+#nekoSay::after{content:"";position:absolute;right:46px;bottom:-8px;width:12px;height:12px;background:#fff;border-right:1.6px solid var(--ink);border-bottom:1.6px solid var(--ink);transform:rotate(45deg)}
+@media (max-height:760px){#nekoImg{width:130px}}
+@media (max-height:600px){#neko{display:none}}
 #insp h3{margin:0 0 10px;font-size:13px;display:flex;align-items:center;gap:6px}
 #insp h3 i{font-style:normal;font-size:10.5px;font-weight:600;color:var(--accent-ink);background:var(--accent-soft);border-radius:10px;padding:1px 8px}
 .f{margin-bottom:9px}
@@ -182,7 +191,7 @@ input[type=color]{width:100%;height:28px;padding:1px 3px;border:1px solid var(--
 #isoView svg{flex:1;min-width:0;min-height:0;width:100%;height:100%;background:#fff;box-shadow:0 2px 14px rgba(20,30,45,.18)}
 #app.iso{grid-template-columns:1fr}
 #app.iso #bar{grid-column:1}
-#app.iso #palette,#app.iso #insp,#app.iso #svg,#app.iso #hint,#app.iso #zoomBox,#app.iso #empty,#app.iso .edit-only{display:none}
+#app.iso #palette,#app.iso #rside,#app.iso #svg,#app.iso #hint,#app.iso #zoomBox,#app.iso #empty,#app.iso .edit-only{display:none}
 
 #printHost{display:none}
 @media print{
@@ -224,6 +233,9 @@ input[type=color]{width:100%;height:28px;padding:1px 3px;border:1px solid var(--
     <div class="grp edit-only">
       <label class="chk"><input type="checkbox" id="chkGrid" checked>グリッド</label>
       <label class="chk"><input type="checkbox" id="chkSnap" checked>吸着</label>
+    </div>
+    <div class="grp">
+      <button class="btn" data-act="neko" title="猫のひとことを足したり、猫を隠したり呼んだりします">🐱 猫設定</button>
     </div>
     <div class="grp">
       <button class="btn primary" data-act="print">印刷・PDF</button>
@@ -283,7 +295,10 @@ input[type=color]{width:100%;height:28px;padding:1px 3px;border:1px solid var(--
     </div>
   </main>
 
-  <aside id="insp"></aside>
+  <div id="rside">
+    <aside id="insp"></aside>
+    <div id="neko"><div id="nekoSay" role="status"></div><img id="nekoImg" src="cat.webp" alt="猫" title="クリックで、ひとこと" draggable="false"></div>
+  </div>
 </div>
 <div id="modal" hidden><div class="dlg"><p id="mMsg"></p><div class="row"><button class="btn" id="mCancel">やめる</button><button class="btn primary" id="mOk">OK</button></div></div></div>
 <div id="fm" hidden><div class="dlg"><h3 id="fmT"></h3><div id="fmB"></div><p class="err" id="fmE"></p><div class="row"><button class="btn" id="fmC">やめる</button><button class="btn primary" id="fmO">OK</button></div></div></div>
@@ -2033,6 +2048,7 @@ function runAct(a){
   case 'print':printDoc();break;case 'svg':exportSvg();break;case 'png':exportPng();break;
   case 'zoomin':zoomBy(1.2);break;case 'zoomout':zoomBy(1/1.2);break;case 'fit':fitView();break;
   case 'arrowtool':setTool('arrow');break;
+  case 'neko':nekoDlg();break;
   case 'mm':setMM(!ui.mm);break;
   case 'mmone':if(ui.mm){ui.mmOne=!ui.mmOne;syncMM();render();}break;
   case 'padd':addPage();break;case 'pdup':dupPage();break;case 'pdel':delPage();break;
@@ -2224,6 +2240,45 @@ function loadDoc(d,reset){
   if(reset){undoStack=[];redoStack=[];}
   syncTools();persist();buildInspector();fitView();
 }
+
+/* ================= 猫（右パネルの下。ひとこと・猫設定） ================= */
+var NEKOK='sketnyar-neko-v1';
+var NEKO_DEFAULT=['まずは基本形から置くにゃ','矢印は「条件→動作」で書くにゃ','上段は浮かせて見せるにゃ','打ち合わせ中でもさっと描けるにゃ','あとで直せるから気楽にいくにゃ','複数選択すればまとめて動かせるにゃ','等角図にすると立体で見えるにゃ','よく使う形は自作部品にしておくにゃ','Ctrl+Z でやり直せるにゃ','印刷する前に等角図も見てみるにゃ'];
+var neko={lines:[],useDefault:true,show:true,last:''},nekoTimer=0;
+function loadNeko(){
+  try{var o=JSON.parse(localStorage.getItem(NEKOK)||'null');if(o){
+    if(Array.isArray(o.lines))neko.lines=o.lines.filter(function(s){return typeof s==='string'&&s.trim();}).slice(0,200);
+    if(typeof o.useDefault==='boolean')neko.useDefault=o.useDefault;
+    if(typeof o.show==='boolean')neko.show=o.show;
+  }}catch(e){}
+}
+function saveNeko(){try{localStorage.setItem(NEKOK,JSON.stringify({lines:neko.lines,useDefault:neko.useDefault,show:neko.show}));}catch(e){}}
+function nekoSync(){$('#neko').hidden=!neko.show;}
+function nekoSay(t){
+  if(!neko.show)return;
+  if(!t){
+    var pool=neko.lines.slice();if(neko.useDefault||!pool.length)pool=pool.concat(NEKO_DEFAULT);
+    var cand=pool.filter(function(s){return s!==neko.last;});if(!cand.length)cand=pool;
+    t=cand[Math.floor(Math.random()*cand.length)];
+  }
+  neko.last=t;var el=$('#nekoSay');el.textContent=t;el.classList.add('on');
+  clearTimeout(nekoTimer);nekoTimer=setTimeout(function(){el.classList.remove('on');},6000);
+}
+function nekoDlg(){
+  var html='<div class="fr"><label>猫のひとこと（1行に1つ。最大200）</label><textarea data-k="lines" rows="7" style="width:100%" placeholder="例：そろそろ休憩にゃ">'+esc(neko.lines.join('\n'))+'</textarea></div>'+
+    '<div class="fr"><label class="chk" style="font-size:12px;color:var(--ink)"><input type="checkbox" data-k="def"'+(neko.useDefault?' checked':'')+'>最初からのひとことも使う（'+NEKO_DEFAULT.length+'個）</label></div>'+
+    '<div class="fr"><label class="chk" style="font-size:12px;color:var(--ink)"><input type="checkbox" data-k="show"'+(neko.show?' checked':'')+'>猫を表示する（右パネルの下）</label></div>'+
+    '<div class="sm">猫をクリックすると、ひとこと言います。設定はこの端末のブラウザに保存されます。</div>';
+  formDlg('猫設定',html,'保存',null).then(function(root){
+    if(!root)return;
+    var ls=root.querySelector('[data-k=lines]').value.split(/\r?\n/).map(function(s){return s.trim();}).filter(Boolean).slice(0,200);
+    neko.lines=ls;neko.useDefault=root.querySelector('[data-k=def]').checked;neko.show=root.querySelector('[data-k=show]').checked;
+    saveNeko();nekoSync();
+    if(neko.show)nekoSay(ls.length?ls[ls.length-1]:'');
+  });
+}
+$('#nekoImg').addEventListener('click',function(){nekoSay();});
+loadNeko();nekoSync();setTimeout(function(){nekoSay();},1200);
 
 /* ================= sample ================= */
 function sampleDoc(){

@@ -1,0 +1,11 @@
+{
+  // Cloudflare に公開する設定。公開するのは app フォルダ
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sketnyar",
+  "compatibility_date": "2026-10-12",
+  "assets": {
+    "directory": "app",
+    "html_handling": "none",
+    "not_found_handling": "single-page-application"
+  }
+}

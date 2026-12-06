@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SketNyar（スケットニャー）— 配置図</title>
+<meta name="description" content="機器の配置と、信号→動作の矢印を描いて、動きを説明する図。打ち合わせでさっと作れます。平面と等角図、印刷・PDF・画像の書き出しに対応。ブラウザだけで動き、図は外に送りません。">
+<meta name="theme-color" content="#e8731a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<!-- URLを貼った時のプレビュー（LINE・Teams・Slack など） -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="SketNyar（スケットニャー）">
+<meta property="og:description" content="機器の配置と、信号→動作の矢印を描いて、動きを説明する図。打ち合わせでさっと作れます。平面と等角図、印刷・PDF・画像の書き出しに対応。ブラウザだけで動き、図は外に送りません。">
+<meta property="og:url" content="https://sketnyar.endowz1975.workers.dev/">
+<meta property="og:image" content="https://sketnyar.endowz1975.workers.dev/icon-512.png">
+<meta name="twitter:card" content="summary">
 <style>
 :root{
   --ink:#1f2933; --sub:#5b6675; --faint:#8b95a3; --line:#d2d8e0; --panel:#ffffff; --ws:#e3e7ed;
@@ -2250,6 +2262,33 @@ function sampleDoc(){
   syncTools();buildInspector();
   requestAnimationFrame(function(){fitView();if(!d)persist();});
 })();
+// 新しいバージョンのお知らせ：待機中の新しい版を見つけたら、画面の下に「更新」「あとで」を出す。
+// 「更新」を押したときだけ切り替えて読み直す（作業中に勝手に読み直さない）。
+function setupUpdateNotice(){
+  if(!('serviceWorker' in navigator)||!/^https?:/.test(location.protocol))return;
+  let reloading=false,snooze=0;const hadCtl=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadCtl&&!reloading){reloading=true;location.reload()}});
+  const show=(w)=>{
+    if(!w||!navigator.serviceWorker.controller||document.getElementById('updNotice')||Date.now()<snooze)return;
+    const bar=document.createElement('div');bar.id='updNotice';bar.setAttribute('role','status');
+    bar.style.cssText='position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99999;max-width:calc(100% - 24px);display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;background:#1c2330;color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:10px 14px;font:14px/1.4 system-ui,"Yu Gothic UI",sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.35)';
+    const msg=document.createElement('span');msg.textContent='新しいバージョンがあります';
+    const mk=(t,main,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.style.cssText='font:inherit;border:1px solid '+(main?'#4c8dff':'rgba(255,255,255,.35)')+';background:'+(main?'#4c8dff':'transparent')+';color:'+(main?'#06101f':'#fff')+';border-radius:8px;padding:5px 12px;cursor:pointer';b.onclick=fn;return b};
+    bar.append(msg,
+      mk('更新',true,()=>{msg.textContent='更新しています…';w.postMessage('SKIP_WAITING')}),
+      mk('あとで',false,()=>{snooze=Date.now()+30*60*1000;bar.remove()}));
+    document.body.append(bar);
+  };
+  navigator.serviceWorker.register('sw.js').then((reg)=>{
+    if(reg.waiting)show(reg.waiting);
+    reg.addEventListener('updatefound',()=>{const w=reg.installing;if(w)w.addEventListener('statechange',()=>{if(w.state==='installed')show(w)})});
+    // 開きっぱなしでも気づけるよう、画面に戻ったとき・1時間ごとに新しい版を確認する
+    const chk=()=>reg.update().then(()=>{if(reg.waiting)show(reg.waiting)}).catch(()=>{});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()});
+    setInterval(chk,60*60*1000);
+  }).catch(()=>{});
+}
+setupUpdateNotice();
 })();
 </script>
 </body>

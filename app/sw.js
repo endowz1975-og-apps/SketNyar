@@ -1,5 +1,5 @@
 // SketNyar：オフラインで使えるようにする。中身を変えたら VERSION を上げる
-const VERSION = 'sketnyar-v3';
+const VERSION = 'sketnyar-v4';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'cat.webp', 'LICENSE.txt'];
 
 self.addEventListener('install', (e) => {

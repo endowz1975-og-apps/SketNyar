@@ -126,6 +126,11 @@ input[type=color]{width:100%;height:28px;padding:1px 3px;border:1px solid var(--
 .f{margin-bottom:9px}
 .f>label{display:block;font-size:11px;color:var(--sub);margin-bottom:3px}
 .f .sm{font-size:10.5px;color:var(--faint);margin-top:2px;line-height:1.4}
+.crow{display:flex;gap:4px;margin-bottom:4px}
+.crow select{flex:none;width:62px;padding:3px 2px}
+.crow input{flex:1;min-width:0}
+.crow .btn{flex:none;padding:2px 8px;color:var(--danger)}
+.btn.cadd{padding:3px 10px;font-size:11.5px}
 .r2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .r4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .r4 label{font-size:10.5px}
@@ -189,6 +194,13 @@ input[type=color]{width:100%;height:28px;padding:1px 3px;border:1px solid var(--
 #isoView.grab{cursor:grabbing}
 #isoCtl .zm{display:flex;align-items:center;gap:3px}
 #isoView svg{flex:1;min-width:0;min-height:0;width:100%;height:100%;background:#fff;box-shadow:0 2px 14px rgba(20,30,45,.18)}
+/* 右パネルを隠す */
+#bSide{position:absolute;right:0;top:50%;transform:translateY(-50%);width:20px;height:56px;padding:0;border:1px solid var(--line);border-right:0;border-radius:8px 0 0 8px;background:rgba(255,255,255,.94);color:var(--sub);font-size:16px;cursor:pointer;z-index:3}
+#bSide:hover{background:var(--accent-soft);color:var(--accent-ink);border-color:var(--accent)}
+#app.noside{grid-template-columns:196px 1fr}
+#app.noside #bar{grid-column:1/3}
+#app.noside #rside{display:none}
+#app.iso #bSide{display:none}
 #app.iso{grid-template-columns:1fr}
 #app.iso #bar{grid-column:1}
 #app.iso #palette,#app.iso #rside,#app.iso #svg,#app.iso #hint,#app.iso #zoomBox,#app.iso #empty,#app.iso .edit-only{display:none}
@@ -252,6 +264,8 @@ input[type=color]{width:100%;height:28px;padding:1px 3px;border:1px solid var(--
     <div class="tips">
       <b>置く</b>：クリック、またはドラッグ。空いた所に順に並び、すぐ名前を打てます（Enterで確定）。上の検索欄に名前を打って Enter でも置けます<br>
       <b>続けて矢印</b>：「矢印」(A) を選ぶと、何本でも続けて引けます。条件を打って Enter → 動作を打って Enter。Esc で選択に戻る<br>
+      <b>名称の位置</b>：部品を選んで右の「名称の位置」（上下左右・中）。図の名称をドラッグすれば自由な場所にも置けます<br>
+      <b>複数の条件</b>：条件の欄で <b>Shift+Enter</b>（または「＋ 条件を足す」）。AND／OR を選んで縦に並べられます<br>
       <b>矢印</b>：上の「矢印」(A) を選び、始点から終点までドラッグ（何もない所からでもOK）。部品を選んで右の <b>→</b> でも引けます<br>
       <b>付け替え</b>：矢印を選んで両端の丸をドラッグ<br>
       <b>複数選択</b>：Shift+クリック／Shift+ドラッグで囲む → 右の欄でそろえる・等間隔<br>
@@ -262,7 +276,8 @@ input[type=color]{width:100%;height:28px;padding:1px 3px;border:1px solid var(--
       <b>等角図</b>：上の「等角図」で斜め上からの立体風表示に。向き・角度を変えられ、印刷・PDF／SVG／PNGもそのまま出せます（見る用。編集は「平面」で）。部品を選んで「床からの高さ」を入れると浮かせられます（2段コンベア・空中搬送の下に装置、など）<br>
       <b>曲げる</b>：矢印を選んで中央の丸をドラッグ<br>
       <b>文字の位置</b>：矢印の文字枠をドラッグ<br>
-      <b>移動</b>：何もない所をドラッグ／ホイールで拡大縮小
+      <b>移動</b>：何もない所をドラッグ／ホイールで拡大縮小<br>
+      <b>右パネル</b>：図の右端の <b>›</b> で隠して広く使えます（<b>‹</b> で戻る。部品などをダブルクリックしても開きます）
     </div>
   </aside>
 
@@ -288,6 +303,7 @@ input[type=color]{width:100%;height:28px;padding:1px 3px;border:1px solid var(--
       <div id="isoView"></div>
     </div>
     <div id="hint"></div>
+    <button type="button" id="bSide"></button>
     <div id="zoomBox">
       <button class="btn" data-act="zoomout" title="縮小">−</button><span id="zoomLbl">100%</span>
       <button class="btn" data-act="zoomin" title="拡大">＋</button>
@@ -625,6 +641,20 @@ function sheetMarkup(W,H){
   return s;
 }
 
+/* 名称の位置：lp＝''(下)／top／left／right／in(中)／free（lo＝部品の中心からのずれ） */
+var LPOS=[['','下'],['top','上'],['left','左'],['right','右'],['in','中'],['free','自由（ドラッグで置く）']];
+function labelGeom(e){
+  var fs=e.fs||13,lh=fs*1.3,ls=String(e.label||'').split('\n'),n=ls.length,ab=aabb(e),c=center(e),w=0;
+  ls.forEach(function(l){w=Math.max(w,tw(l,fs));});
+  var h=(n-1)*lh+fs*1.25,x=c.x,top=ab.y+ab.h+4,anchor='middle',lp=e.lp||'';
+  if(lp==='top')top=ab.y-h-4;
+  else if(lp==='left'){anchor='end';x=ab.x-6;top=c.y-h/2;}
+  else if(lp==='right'){anchor='start';x=ab.x+ab.w+6;top=c.y-h/2;}
+  else if(lp==='in')top=c.y-h/2;
+  else if(lp==='free'&&e.lo){x=c.x+e.lo.x;top=c.y+e.lo.y-h/2;}
+  var bx=anchor==='end'?x-w:anchor==='start'?x:x-w/2;
+  return {fs:fs,lh:lh,ls:ls,x:x,y0:top+fs,anchor:anchor,box:{x:bx,y:top,w:w,h:h}};
+}
 function labelMarkup(e,withUI){
   var fs=e.fs||13,lh=fs*1.3,s='';
   if(!String(e.label||'').length&&e.type!=='text'){return '';}
@@ -635,8 +665,8 @@ function labelMarkup(e,withUI){
     lines.forEach(function(l,i){s+='<text x="'+e.x+'" y="'+(e.y+fs+i*lh)+'" font-size="'+fs+'" font-weight="600" fill="'+esc(e.color||INK)+'">'+esc(l)+'</text>';});
     return s+'</g>';
   }
-  var ab=aabb(e),ls=String(e.label).split('\n'),y0=ab.y+ab.h+fs+3;
-  ls.forEach(function(l,i){s+='<text x="'+(ab.x+ab.w/2)+'" y="'+(y0+i*lh)+'" font-size="'+fs+'" font-weight="600" text-anchor="middle" fill="'+INK+'" stroke="#fff" stroke-width="3" paint-order="stroke">'+esc(l)+'</text>';});
+  var G=labelGeom(e);
+  G.ls.forEach(function(l,i){s+='<text x="'+G.x+'" y="'+(G.y0+i*G.lh)+'" font-size="'+fs+'" font-weight="600" text-anchor="'+G.anchor+'" fill="'+INK+'" stroke="#fff" stroke-width="3" paint-order="stroke">'+esc(l)+'</text>';});
   return s;
 }
 function elMarkup(e,withUI){
@@ -687,13 +717,30 @@ function headPoly(tip,dir,K){
   return '<polygon points="'+tip.x+','+tip.y+' '+(bx+px*hw)+','+(by+py*hw)+' '+(bx-px*hw)+','+(by-py*hw)+'" fill="'+K.color+'"/>';
 }
 function arrowNum(a,idx){if(a.num==='-')return '';return a.num?a.num:String(idx+1);}
+/* 条件は1行に1つ。2行目からは先頭の "AND " "OR " がつなぎ方（保存形式は今までどおりの文字列） */
+function condRows(s){
+  return String(s||'').split('\n').map(function(l,i){var m=i?/^(AND|OR)(?: |$)/.exec(l):null;return m?{op:m[1],t:l.slice(m[0].length)}:{op:'',t:l};});
+}
+function condJoin(rows){return rows.map(function(r,i){return i&&r.op?r.op+' '+r.t:r.t;}).join('\n');}
+function condShown(a){return condRows(a.cond).filter(function(r){return r.t.trim();}).map(function(r,i){return {op:i?r.op:'',t:r.t};});}
+/* 矢印の文字枠の中身。つなぎがあるときは AND / OR の列を作って条件の頭をそろえる */
+function labelLines(a,fs){
+  var lines=condShown(a).map(function(r){return {t:r.t,b:true,op:r.op};});
+  var ow=lines.some(function(l){return l.op;})?tw('AND',fs)+10:0,w=0;
+  String(a.act||'').split('\n').forEach(function(t){if(t.trim())lines.push({t:t,b:false,op:''});});
+  lines.forEach(function(l){w=Math.max(w,tw(l.t,fs)+(l.b?3+ow:0));});
+  return {lines:lines,ow:ow,w:w};
+}
+function lineSvg(l,tx,y,ow,fs,color){
+  var s=l.op?'<text x="'+tx+'" y="'+y+'" font-size="10.5" font-weight="700" fill="'+color+'">'+l.op+'</text>':'';
+  return s+'<text x="'+(tx+(l.b?ow:0))+'" y="'+y+'" font-size="'+fs+'" font-weight="'+(l.b?700:400)+'" fill="'+(l.b?color:INK)+'">'+esc(l.t)+'</text>';
+}
 function labelBox(a,g,idx){
   var lab=a.lab||{x:0,y:0},ax=g.mid.x+lab.x,ay=g.mid.y+lab.y,fs=12,lh=16;
-  var lines=[];if(a.cond)lines.push({t:a.cond,b:true});if(a.act)lines.push({t:a.act,b:false});
-  var n=arrowNum(a,idx),w=0;lines.forEach(function(l){w=Math.max(w,tw(l.t,fs)+(l.b?3:0));});
+  var T=labelLines(a,fs),lines=T.lines,w=T.w,n=arrowNum(a,idx);
   var br=Math.max(10,5+tw(n,11)/2);
   var bw=lines.length?(n?br*2+10:6)+w+10:0,bh=lines.length?lines.length*lh+8:0;
-  return {ax:ax,ay:ay,lines:lines,n:n,br:br,bw:bw,bh:bh,fs:fs,lh:lh};
+  return {ax:ax,ay:ay,lines:lines,ow:T.ow,n:n,br:br,bw:bw,bh:bh,fs:fs,lh:lh};
 }
 function arrowMarkup(a,idx,withUI){
   var K=arrowStyle(a),g=arrowGeom(a);if(!g)return '';
@@ -710,7 +757,7 @@ function arrowMarkup(a,idx,withUI){
     var x0=L.ax-L.bw/2,y0=L.ay-L.bh/2,tx=x0+(L.n?L.br*2+10:6);
     s+='<rect x="'+x0+'" y="'+y0+'" width="'+L.bw+'" height="'+L.bh+'" rx="4" fill="#fff" fill-opacity=".97" stroke="'+K.color+'" stroke-width="1.2"/>';
     if(L.n)s+='<circle cx="'+(x0+L.br+5)+'" cy="'+L.ay+'" r="'+L.br+'" fill="'+K.color+'"/><text x="'+(x0+L.br+5)+'" y="'+(L.ay+4)+'" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">'+esc(L.n)+'</text>';
-    L.lines.forEach(function(l,i){s+='<text x="'+tx+'" y="'+(y0+4+i*L.lh+12)+'" font-size="'+L.fs+'" font-weight="'+(l.b?700:400)+'" fill="'+(l.b?K.color:INK)+'">'+esc(l.t)+'</text>';});
+    L.lines.forEach(function(l,i){s+=lineSvg(l,tx,y0+4+i*L.lh+12,L.ow,L.fs,K.color);});
   }else if(L.n){
     s+='<circle cx="'+L.ax+'" cy="'+L.ay+'" r="'+L.br+'" fill="'+K.color+'"/><text x="'+L.ax+'" y="'+(L.ay+4)+'" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">'+esc(L.n)+'</text>';
   }
@@ -958,13 +1005,30 @@ function nameSvg(e){
   if(e.type==='text'||!String(e.label||'').length)return '';
   var fs=e.fs||13,lh=fs*1.3,pts=rectPts(center(e).x,center(e).y,e.w,e.h,e.rot||0).map(function(p){return pj(p.x,p.y,zOf(e));}),mx=-1e9,my=-1e9,mn=1e9;
   pts.forEach(function(p){if(p.y>my)my=p.y;if(p.x>mx)mx=p.x;if(p.x<mn)mn=p.x;});
-  var x=(mx+mn)/2,y0=my+fs+3,s='',ls=String(e.label).split('\n'),wmax=0;
+  var x=(mx+mn)/2,y0=my+fs+3,s='',ls=String(e.label).split('\n'),wmax=0,anchor='middle',lp=e.lp||'';
   ls.forEach(function(l){wmax=Math.max(wmax,tw(l,fs));});
-  /* 部品の真下が第一希望。ほかの部品・文字にぶつかるときは、少しだけ横・下へずらす */
-  var bh=(ls.length-1)*lh+fs+4,pos=placeBox(wmax+4,bh,x,y0-fs+bh/2,'name');
-  x=pos.cx;y0=pos.cy-bh/2+fs;
+  var bh=(ls.length-1)*lh+fs+4;
+  if(lp&&(lp!=='free'||e.lo)){
+    /* 位置を指定した名称は、避けずにそのまま置く（ほかの文字のほうが避ける） */
+    var c=center(e),all=pts.concat(rectPts(c.x,c.y,e.w,e.h,e.rot||0).map(function(p){return pj(p.x,p.y,topZ(e));}));
+    var xs=all.map(function(p){return p.x;}),ys=all.map(function(p){return p.y;}),x0=Math.min.apply(null,xs),x1=Math.max.apply(null,xs),t0=Math.min.apply(null,ys),t1=Math.max.apply(null,ys),cx,cy,q;
+    if(lp==='top'){cx=(x0+x1)/2;cy=t0-bh/2-3;}
+    else if(lp==='left'){anchor='end';cx=x0-6-wmax/2;cy=(t0+t1)/2;}
+    else if(lp==='right'){anchor='start';cx=x1+6+wmax/2;cy=(t0+t1)/2;}
+    else if(lp==='in'){q=pj(c.x,c.y,topZ(e));cx=q.x;cy=q.y;}
+    else{ /* 自由：部品の上に重ねて置いたものは天面へ、外に置いたものは床の同じ位置へ */
+      var rl=rotPt(e.lo.x,e.lo.y,-(e.rot||0)),on=Math.abs(rl.x)<=e.w/2&&Math.abs(rl.y)<=e.h/2;
+      q=pj(c.x+e.lo.x,c.y+e.lo.y,on?topZ(e):zOf(e));cx=q.x;cy=q.y;
+    }
+    PLACED.push({cx:cx,cy:cy,w:wmax+4,h:bh});bbAdd(cx-wmax/2-2,cy-bh/2);bbAdd(cx+wmax/2+2,cy+bh/2);
+    x=anchor==='end'?cx+wmax/2:anchor==='start'?cx-wmax/2:cx;y0=cy-bh/2+fs;
+  }else{
+    /* 部品の真下が第一希望。ほかの部品・文字にぶつかるときは、少しだけ横・下へずらす */
+    var pos=placeBox(wmax+4,bh,x,y0-fs+bh/2,'name');
+    x=pos.cx;y0=pos.cy-bh/2+fs;
+  }
   ls.forEach(function(l,i){
-    s+='<text x="'+x+'" y="'+(y0+i*lh)+'" font-size="'+fs+'" font-weight="600" text-anchor="middle" fill="'+INK+'" stroke="#fff" stroke-width="3" paint-order="stroke">'+esc(l)+'</text>';
+    s+='<text x="'+x+'" y="'+(y0+i*lh)+'" font-size="'+fs+'" font-weight="600" text-anchor="'+anchor+'" fill="'+INK+'" stroke="#fff" stroke-width="3" paint-order="stroke">'+esc(l)+'</text>';
   });
   return s;
 }
@@ -984,8 +1048,7 @@ function arrowPath(a){
 }
 function dirOf(p,q){var dx=p.x-q.x,dy=p.y-q.y,L=Math.hypot(dx,dy)||1;return {x:dx/L,y:dy/L};}
 function labelSvg(a,idx,K,ax,ay){
-  var fs=12,lh=16,lines=[];if(a.cond)lines.push({t:a.cond,b:true});if(a.act)lines.push({t:a.act,b:false});
-  var n=arrowNum(a,idx),w=0;lines.forEach(function(l){w=Math.max(w,tw(l.t,fs)+(l.b?3:0));});
+  var fs=12,lh=16,T=labelLines(a,fs),lines=T.lines,w=T.w,n=arrowNum(a,idx);
   var br=Math.max(10,5+tw(n,11)/2);
   if(!lines.length&&!n)return '';
   var bw=lines.length?(n?br*2+10:6)+w+10:br*2,bh=lines.length?lines.length*lh+8:br*2,s='';
@@ -995,7 +1058,7 @@ function labelSvg(a,idx,K,ax,ay){
     var x0=cx-bw/2,y0=cy-bh/2,tx=x0+(n?br*2+10:6);
     s+='<rect x="'+x0+'" y="'+y0+'" width="'+bw+'" height="'+bh+'" rx="4" fill="#fff" fill-opacity=".97" stroke="'+K.color+'" stroke-width="1.2"/>';
     if(n)s+='<circle cx="'+(x0+br+5)+'" cy="'+cy+'" r="'+br+'" fill="'+K.color+'"/><text x="'+(x0+br+5)+'" y="'+(cy+4)+'" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">'+esc(n)+'</text>';
-    lines.forEach(function(l,i){s+='<text x="'+tx+'" y="'+(y0+4+i*lh+12)+'" font-size="'+fs+'" font-weight="'+(l.b?700:400)+'" fill="'+(l.b?K.color:INK)+'">'+esc(l.t)+'</text>';});
+    lines.forEach(function(l,i){s+=lineSvg(l,tx,y0+4+i*lh+12,T.ow,fs,K.color);});
   }else{
     s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+br+'" fill="'+K.color+'"/><text x="'+cx+'" y="'+(cy+4)+'" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">'+esc(n)+'</text>';
   }
@@ -1215,6 +1278,12 @@ function overlayMarkup(){
       s+='<line x1="'+(c.x+rq.x)+'" y1="'+(c.y+rq.y)+'" x2="'+rx+'" y2="'+ry+'" stroke="'+AC+'" stroke-width="'+sw+'" pointer-events="none"/>';
       s+='<g data-h="rot" pointer-events="all"><circle cx="'+rx+'" cy="'+ry+'" r="'+11/k+'" fill="'+AC+'"/><path d="M'+(rx-rr)+' '+ry+'A'+rr+' '+rr+' 0 1 1 '+(rx+rr*.7)+' '+(ry+rr*.7)+'" fill="none" stroke="#fff" stroke-width="'+1.8/k+'" stroke-linecap="round"/><path d="M'+(rx+rr*.7+3.4/k)+' '+(ry+rr*.7-1.2/k)+'L'+(rx+rr*.7)+' '+(ry+rr*.7)+'L'+(rx+rr*.7+1.2/k)+' '+(ry+rr*.7+3.6/k)+'" fill="none" stroke="#fff" stroke-width="'+1.6/k+'" stroke-linecap="round" stroke-linejoin="round"/></g>';
     }
+    if(e.type!=='text'&&String(e.label||'').length){
+      /* 名称の枠をドラッグで移動。部品の中心にかぶっているときは、部品を動かせるように左上の丸だけをつまみにする */
+      var B=labelGeom(e).box,bx=B.x-3,by=B.y-1,bw=B.w+6,bh=B.h+2,over=c.x>bx&&c.x<bx+bw&&c.y>by&&c.y<by+bh;
+      s+='<rect '+(over?'pointer-events="none"':'data-h="lbl" pointer-events="all" style="cursor:move"')+' x="'+bx+'" y="'+by+'" width="'+bw+'" height="'+bh+'" rx="3" fill="transparent" stroke="'+AC+'" stroke-width="'+1/k+'" stroke-dasharray="'+2/k+' '+2/k+'"/>';
+      if(over)s+='<circle data-h="lbl" pointer-events="all" style="cursor:move" cx="'+bx+'" cy="'+by+'" r="'+6/k+'" fill="#fff" stroke="'+AC+'" stroke-width="'+2/k+'"/>';
+    }
     s+='<g data-h="arrowout" pointer-events="all"><circle cx="'+ox+'" cy="'+oy+'" r="'+11/k+'" fill="'+AC+'"/><path d="M'+(ox-5/k)+' '+oy+'H'+(ox+4/k)+'M'+(ox+1/k)+' '+(oy-4/k)+'L'+(ox+5/k)+' '+oy+'L'+(ox+1/k)+' '+(oy+4/k)+'" fill="none" stroke="#fff" stroke-width="'+1.8/k+'" stroke-linecap="round" stroke-linejoin="round"/></g>';
   }else if(sel.t==='arrow'){
     var a=getArrow(sel.id);if(!a)return s;var g=arrowGeom(a);if(!g)return s;
@@ -1360,7 +1429,7 @@ function addArrow(from,to,p0,p1){
   }
   var a={id:uid('a'),from:from||'',to:to||'',p0:from?null:p0,p1:to?null:p1,head:'end',kind:'move',cond:'',act:'',num:'',link:'',note:'',off:off,lab:{x:0,y:0}};
   doc.arrows.push(a);pushUndo(pre);ui.sel={t:'arrow',id:a.id};if(!ui.sticky)ui.tool='select';ui.rubber=null;syncTools();afterChange();buildInspector();
-  var c=$('#insp [data-path="cond"]');if(c)c.focus();
+  var c=$('#insp [data-cond="0"]');if(c)c.focus();
 }
 function addNote(p,target){
   var pre=snap(),n={id:uid('n'),x:snapV(p.x),y:snapV(p.y),w:170,text:'コメントを入力',kind:'note',num:'',target:target||''};
@@ -1573,7 +1642,15 @@ svg.addEventListener('pointerdown',function(e){
     return;
   }
   if(ui.tool==='note'){addNote(p,elAt(e.target));return;}
-  if(hEl){startHandle(hEl.dataset.h,e,p);return;}
+  var onLbl=!!hEl&&hEl.dataset.h==='lbl';
+  if(hEl&&!onLbl){startHandle(hEl.dataset.h,e,p);return;}
+  /* ダブルクリック（ダブルタップ）＝右の欄で文字を打つ。押すたびに図を描き直すのでブラウザの dblclick は来ない。ここで数える */
+  var L=ui.last;ui.last=null;
+  if((tEl||onLbl)&&e.button===0&&!ui.mm&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey){
+    if(L&&Date.now()-L.at<400&&Math.hypot(e.clientX-L.x,e.clientY-L.y)<=(e.pointerType==='touch'?20:5)){e.preventDefault();editSel(L.sel);return;}
+    ui.last={at:Date.now(),x:e.clientX,y:e.clientY,sel:onLbl?{t:ui.sel.t,id:ui.sel.id}:{t:tEl.dataset.t,id:tEl.dataset.id}};
+  }
+  if(onLbl){startHandle('lbl',e,p);return;}
   if(tEl){
     var t=tEl.dataset.t,id2=tEl.dataset.id;
     var one=e.ctrlKey||e.metaKey||(ui.mm&&ui.mmOne); /* Ctrl+クリック＝グループの中の1つだけ */
@@ -1603,6 +1680,7 @@ svg.addEventListener('pointerdown',function(e){
       if(cands.length>1&&ui.sel.id===id2&&cands.indexOf(id2)>=0)cyc=cands;
     }
     ui.sel={t:t,id:id2};buildInspector();
+    if(ui.last)ui.last.sel={t:t,id:id2};
     if(t==='el'){var el=getEl(id2);drag={k:'move',pre:snap(),p0:p,x0:el.x,y0:el.y,alt:e.altKey,moved:false,cyc:cyc,cid:id2};}
     else if(t==='note'){var n=getNote(id2);drag={k:'nmove',pre:snap(),p0:p,x0:n.x,y0:n.y,alt:e.altKey,moved:false};}
     else if(t==='arrow'&&tEl.dataset.part==='label'){var a=getArrow(id2),g=arrowGeom(a);if(g){drag={k:'label',pre:snap(),id:id2,alt:e.altKey,moved:false};}}
@@ -1626,6 +1704,7 @@ function startHandle(h,e,p){
   else if(h.indexOf('rs-')===0&&s&&s.t==='el'){var el=getEl(s.id);drag={k:'resize',pre:snap(),h:h,sx:h==='rs-ne'||h==='rs-se'?1:-1,sy:h==='rs-sw'||h==='rs-se'?1:-1,e0:JSON.parse(JSON.stringify(el)),alt:e.altKey,moved:false};}
   else if(h==='curve'&&s&&s.t==='arrow'){drag={k:'curve',pre:snap(),id:s.id,moved:false};}
   else if(h==='nw'&&s&&s.t==='note'){var n=getNote(s.id);drag={k:'nwidth',pre:snap(),id:s.id,x0:n.x,moved:false};}
+  else if(h==='lbl'&&s&&s.t==='el'){var le=getEl(s.id),lb=labelGeom(le).box,lc=center(le);drag={k:'ename',pre:snap(),id:s.id,p0:p,o0:{x:lb.x+lb.w/2-lc.x,y:lb.y+lb.h/2-lc.y},moved:false};}
   else return;
   render();window.addEventListener('pointermove',onMove);window.addEventListener('pointerup',onUp);
 }
@@ -1670,6 +1749,12 @@ function onMove(e){
   case 'amove':{var am=getArrow(drag.id),ddx=snapV(drag.q0.x+p.x-drag.sp.x)-drag.q0.x,ddy=snapV(drag.q0.y+p.y-drag.sp.y)-drag.q0.y;
     if(ddx||ddy)drag.moved=true;am.p0={x:drag.q0.x+ddx,y:drag.q0.y+ddy};am.p1={x:drag.q1.x+ddx,y:drag.q1.y+ddy};break;}
   case 'label':{var a2=getArrow(drag.id),g=arrowGeom(a2);if(g){var lx=p.x-g.mid.x,ly=p.y-g.mid.y;if(Math.hypot(lx,ly)<10){lx=0;ly=0;}a2.lab={x:lx,y:ly};drag.moved=true;}break;}
+  case 'ename':{
+    var ne=getEl(drag.id),dx0=p.x-drag.p0.x,dy0=p.y-drag.p0.y;
+    if(!drag.moved&&Math.hypot(dx0,dy0)*ui.view.k<4)return;
+    var ox2=drag.o0.x+dx0,oy2=drag.o0.y+dy0;
+    if(!drag.alt){if(Math.abs(ox2)<6)ox2=0;if(Math.abs(oy2)<6)oy2=0;}
+    ne.lp='free';ne.lo={x:Math.round(ox2),y:Math.round(oy2)};drag.moved=true;break;}
   case 'arrow':{var h=elAt(document.elementFromPoint(e.clientX,e.clientY));ui.rubber.hover=h&&h!==drag.from?h:null;ui.rubber.to=ui.rubber.hover?p:snapPt(p,drag.anchor,e.shiftKey);render();return;}
   }
   render();syncInspector();
@@ -1703,6 +1788,7 @@ function onUp(e){
   if(d.k==='move'&&d.cyc&&!d.moved){var cx2=d.cyc[(d.cyc.indexOf(d.cid)+1)%d.cyc.length];ui.sel={t:'el',id:cx2};ui.cyc={id:cx2,x:e.clientX,y:e.clientY};buildInspector();render();return;}
   if(d.k==='mmove'&&d.tapOff&&!d.moved){toggleMulti(d.tapOff.id,d.tapOff.one);buildInspector();render();return;}
   if(d.k==='ep'){ui.hover=null;if(d.moved){pushUndo(d.pre);persist();}buildInspector();render();return;}
+  if(d.k==='ename'&&d.moved)buildInspector();
   if(d.moved){pushUndo(d.pre);persist();}
   render();
 }
@@ -1715,10 +1801,14 @@ svg.addEventListener('wheel',function(e){
   var k=Math.min(4,Math.max(.15,v.k*Math.exp(-e.deltaY*0.0015)));
   v.x=mx-(mx-v.x)*(k/v.k);v.y=my-(my-v.y)*(k/v.k);v.k=k;render();
 },{passive:false});
-svg.addEventListener('dblclick',function(e){
-  var t=e.target.closest('[data-t]');if(!t)return;
-  var f=$('#insp [data-path="'+(t.dataset.t==='el'?'label':t.dataset.t==='arrow'?'cond':'text')+'"]');if(f){f.focus();if(f.select)f.select();}
-});
+function editSel(s){
+  if(!multiIds()){ui.sel={t:s.t,id:s.id};ui.cyc=null;buildInspector();render();}
+  setSide(true);
+  /* 指を離してから入力欄へ（押している間に移すと、離した所にフォーカスを取られる） */
+  window.addEventListener('pointerup',function(){setTimeout(function(){
+    var f=$(s.t==='arrow'?'#insp [data-cond="0"]':'#insp [data-path="'+(s.t==='el'?'label':'text')+'"]');if(f){f.focus();if(f.select)f.select();}
+  },0);},{once:true});
+}
 
 /* ================= view ================= */
 function fitView(){
@@ -1731,6 +1821,28 @@ function zoomBy(f){
   v.x=mx-(mx-v.x)*(k/v.k);v.y=my-(my-v.y)*(k/v.k);v.k=k;render();
 }
 window.addEventListener('resize',render);
+
+/* 右パネルの表示・非表示（端末ごとに覚える） */
+var SIDEK='sketnyar-side-v1';
+function sideOpen(){return !$('#app').classList.contains('noside');}
+function syncSide(){
+  var b=$('#bSide'),on=sideOpen();
+  b.textContent=on?'›':'‹';
+  b.title=on?'右のパネルを隠す':'右のパネルを出す';
+  b.setAttribute('aria-label',b.title);b.setAttribute('aria-expanded',on);
+}
+function setSide(on){
+  if(!!on===sideOpen())return;
+  var w0=svg.getBoundingClientRect().width;
+  $('#app').classList.toggle('noside',!on);
+  /* 図が用紙の真ん中からずれないように、広がった幅の半分だけ寄せる（倍率は変えない） */
+  ui.view.x+=(svg.getBoundingClientRect().width-w0)/2;
+  try{localStorage.setItem(SIDEK,on?'1':'0');}catch(e){}
+  syncSide();render();
+}
+$('#bSide').addEventListener('click',function(){setSide(!sideOpen());});
+try{if(localStorage.getItem(SIDEK)==='0')$('#app').classList.add('noside');}catch(e){}
+syncSide();
 
 /* ================= palette ================= */
 loadLib();
@@ -1925,6 +2037,27 @@ function multiPanel(n){
   h+='<div class="acts"><button class="btn" data-act="dup">複製</button><button class="btn danger" data-act="del">削除</button></div>';
   return h;
 }
+function condEditor(a){
+  var rows=condRows(a.cond),h='<div class="f"><label>条件（どの信号が入ったら）</label>';
+  rows.forEach(function(r,i){
+    h+='<div class="crow">';
+    if(i)h+='<select data-op="'+i+'" aria-label="つなぎ方">'+[['AND','AND'],['OR','OR'],['','―']].map(function(o){return '<option value="'+o[0]+'"'+(o[0]===r.op?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select>';
+    h+='<input type="text" data-cond="'+i+'" value="'+esc(r.t)+'" aria-label="条件'+(i+1)+'" autocomplete="off">';
+    if(i)h+='<button type="button" class="btn" data-act="cdel" data-i="'+i+'" title="この条件を消す">×</button>';
+    h+='</div>';
+  });
+  return h+'<button type="button" class="btn cadd" data-act="cadd">＋ 条件を足す</button><div class="sm">例：DI[1]=ON（ワーク検知）。Shift+Enter でも足せます。AND と OR を混ぜるときは（ ）で区切ると読み違えません</div></div>';
+}
+function readConds(){
+  return condJoin(Array.prototype.map.call(insp.querySelectorAll('[data-cond]'),function(inp,i){var op=insp.querySelector('[data-op="'+i+'"]');return {op:op?op.value:'',t:inp.value};}));
+}
+/* after 行目の下に条件を1行足して、そこへ移る */
+function addCond(after){
+  var a=getArrow(ui.sel&&ui.sel.id);if(!a)return;
+  var rows=condRows(a.cond),prev=rows[after];
+  pushUndo(snap());rows.splice(after+1,0,{op:(prev&&prev.op)||'AND',t:''});a.cond=condJoin(rows);afterChange();buildInspector();
+  var n=insp.querySelector('[data-cond="'+(after+1)+'"]');if(n)n.focus();
+}
 function buildInspector(){
   var s=ui.sel,h='';
   var MS=multiIds();
@@ -1942,13 +2075,15 @@ function buildInspector(){
     if(!doc.arrows.length)h+='<div class="sm" style="color:var(--faint)">矢印はまだありません</div>';
     else{h+='<div class="alist">';doc.arrows.forEach(function(a,i){
       var K=arrowStyle(a),n=arrowNum(a,i);
-      var tx=(a.cond||a.act)?((a.cond?a.cond:'')+(a.cond&&a.act?' → ':'')+(a.act||'')):(endName(a,'from')+(headOf(a)==='both'?' ↔ ':' → ')+endName(a,'to'));
+      var cd=condShown(a).map(function(r){return (r.op?r.op+' ':'')+r.t;}).join(' ');
+      var tx=(cd||a.act)?(cd+(cd&&a.act?' → ':'')+(a.act||'')):(endName(a,'from')+(headOf(a)==='both'?' ↔ ':' → ')+endName(a,'to'));
       h+='<div class="arow"><span class="n" style="background:'+K.color+'">'+esc(n||'・')+'</span><span class="t" data-act="selarrow" data-id="'+a.id+'" title="'+esc(tx)+'">'+esc(String(tx).replace(/\n/g,' '))+'</span><button data-act="aup" data-id="'+a.id+'"'+(i?'':' disabled')+'>▲</button><button data-act="adown" data-id="'+a.id+'"'+(i<doc.arrows.length-1?'':' disabled')+'>▼</button></div>';
     });h+='</div>';}
   }else if(s.t==='el'){
     var e=getEl(s.id);if(!e){insp.innerHTML='';return;}
     h+='<h3>部品<i>'+esc(TYPES[e.type].name)+'</i></h3>';
     h+=fld('名称（Enterで確定／Shift+Enterで改行）','label',e.label,{type:'area',rows:2});
+    if(e.type!=='text')h+=fld('名称の位置','lp',e.lp||'',{type:'select',opts:LPOS,sm:'部品を選んだ状態で、図の名称をドラッグしても置けます'});
     h+='<div class="r2">'+fld('文字サイズ','fs',e.fs||13,{type:'number'})+fld('色','color',e.color||TYPES[e.type].color,{type:'color'})+'</div>';
     h+='<div class="r4">'+fld('X','x',Math.round(e.x),{type:'number'})+fld('Y','y',Math.round(e.y),{type:'number'})+fld('幅','w',Math.round(e.w),{type:'number'})+fld('高さ','h',Math.round(e.h),{type:'number'})+'</div>';
     if(e.type==='text'||e.type==='area'||e.type==='fence')h+=fld('回転（度）','rot',e.rot||0,{type:'number',step:15});
@@ -1962,7 +2097,7 @@ function buildInspector(){
     h+='<div class="r2">'+fld('種類','kind',a.kind,{type:'select',opts:Object.keys(KINDS).map(function(k){return [k,KINDS[k].name];})})+fld('矢じり','head',headOf(a),{type:'select',opts:HEADS})+'</div>';
     var AK=arrowStyle(a);
     h+='<div class="f"><label>色'+(a.color?'':'（種類の色）')+'</label><div class="swrow"><input type="color" data-path="color" value="'+esc(AK.color)+'">'+SWATCH.map(function(c){return '<button class="sw'+(c===AK.color?' on':'')+'" data-act="setcolor" data-c="'+c+'" style="background:'+c+'" title="'+c+'"></button>';}).join('')+'<button class="btn" data-act="resetcolor"'+(a.color?'':' disabled')+'>もどす</button></div></div>';
-    h+=fld('条件（どの信号が入ったら）','cond',a.cond,{type:'area',rows:2,sm:'例：DI[1]=ON（ワーク検知）'});
+    h+=condEditor(a);
     h+=fld('動作（どうするか）','act',a.act,{type:'area',rows:2,sm:'例：装置Aへ移動してワークをセット'});
     h+=fld('番号','num',a.num,{ph:'空欄＝自動',sm:'「-」を入れると番号を表示しません'});
     h+=fld('対応するステップ・教示点（印刷しない）','link',a.link,{sm:'将来、プログラムと連動させるための欄です'});
@@ -1990,10 +2125,18 @@ function syncInspector(){
 var lastEdit={key:'',t:0};
 function beginEdit(key){var now=Date.now();if(key!==lastEdit.key||now-lastEdit.t>1500){pushUndo(snap());}lastEdit={key:key,t:now};}
 insp.addEventListener('input',function(e){
-  var t=e.target,path=t.dataset.path;if(!path)return;
+  var t=e.target,path=t.dataset.path;
+  if(t.dataset.cond!=null||t.dataset.op!=null){
+    var ca=getArrow(ui.sel&&ui.sel.id);if(!ca)return;
+    beginEdit(ca.id+':cond');ca.cond=readConds();afterChange();return;
+  }
+  if(!path)return;
   var o=curObj(ui.sel?'sel':'doc');if(!o)return;
   var v=t.type==='checkbox'?t.checked:t.type==='number'?num(t.value,0):t.value;
   beginEdit((ui.sel?ui.sel.id:'doc')+':'+path);
+  if(path==='lp'&&v==='free'&&o.lp!=='free'){ /* いまの場所から動かし始められるように */
+    var nb=labelGeom(o).box,nc=center(o);o.lo={x:Math.round(nb.x+nb.w/2-nc.x),y:Math.round(nb.y+nb.h/2-nc.y)};
+  }
   setPath(o,path,v);
   if(path==='fs'&&!(v>0))setPath(o,path,13);
   if(path==='page.size'||path==='page.orient'){afterChange();setTimeout(fitView,0);return;}
@@ -2002,11 +2145,17 @@ insp.addEventListener('input',function(e){
 });
 /* 打ち合わせ向け：Enterで確定（条件→動作の順に進む）、Shift+Enterで改行。日本語の変換中のEnterは触らない */
 insp.addEventListener('keydown',function(e){
-  if(e.key!=='Enter'||e.shiftKey||e.isComposing||e.keyCode===229)return;
-  var t=e.target;if(t.tagName!=='TEXTAREA')return;
-  var p=t.dataset.path;if(['label','cond','act','text'].indexOf(p)<0)return;
+  if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;
+  var t=e.target;
+  if(t.dataset.cond!=null){
+    e.preventDefault();var i=+t.dataset.cond;
+    if(e.shiftKey){addCond(i);return;}
+    var nx=insp.querySelector('[data-cond="'+(i+1)+'"]')||insp.querySelector('[data-path="act"]');if(nx){nx.focus();nx.select();}
+    return;
+  }
+  if(e.shiftKey||t.tagName!=='TEXTAREA')return;
+  var p=t.dataset.path;if(['label','act','text'].indexOf(p)<0)return;
   e.preventDefault();
-  if(p==='cond'){var nx=insp.querySelector('[data-path="act"]');if(nx){nx.focus();nx.select();return;}}
   t.blur();
 });
 insp.addEventListener('change',function(e){
@@ -2015,6 +2164,11 @@ insp.addEventListener('change',function(e){
 insp.addEventListener('click',function(e){
   var b=e.target.closest('[data-act]');if(!b)return;var a=b.dataset.act,id=b.dataset.id;
   if(a==='align'){alignSel(b.dataset.m);return;}
+  if(a==='cadd'){addCond(condRows((getArrow(ui.sel&&ui.sel.id)||{}).cond).length-1);return;}
+  if(a==='cdel'){
+    var ac=getArrow(ui.sel&&ui.sel.id);if(!ac)return;
+    var rs=condRows(ac.cond);pushUndo(snap());rs.splice(+b.dataset.i,1);ac.cond=condJoin(rs);afterChange();buildInspector();return;
+  }
   if(a==='setcolor'||a==='resetcolor'){
     var ar=getArrow(ui.sel&&ui.sel.id);if(!ar)return;
     pushUndo(snap());ar.color=a==='setcolor'?b.dataset.c:'';afterChange();buildInspector();return;

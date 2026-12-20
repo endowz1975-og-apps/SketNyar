@@ -318,10 +318,11 @@ input[type=color]{width:100%;height:28px;padding:1px 3px;border:1px solid var(--
 </div>
 <div id="modal" hidden><div class="dlg"><p id="mMsg"></p><div class="row"><button class="btn" id="mCancel">やめる</button><button class="btn primary" id="mOk">OK</button></div></div></div>
 <div id="fm" hidden><div class="dlg"><h3 id="fmT"></h3><div id="fmB"></div><p class="err" id="fmE"></p><div class="row"><button class="btn" id="fmC">やめる</button><button class="btn primary" id="fmO">OK</button></div></div></div>
-<input type="file" id="fileIn" accept=".json,application/json" hidden>
-<input type="file" id="libIn" accept=".json,application/json" hidden>
+<input type="file" id="fileIn" hidden>
+<input type="file" id="libIn" hidden>
 <div id="printHost"></div>
 
+<script src="nyar.js"></script>
 <script>
 (function(){
 'use strict';
@@ -1921,26 +1922,27 @@ function itemName(type){
     }
     if(act==='export'){
       if(!LIB.types.length&&!LIB.parts.length){setStatus('書き出す自作部品がありません',true);return;}
-      download('SketNyar_自作部品.json',new Blob([JSON.stringify({app:'haichi-lib',version:1,types:LIB.types,parts:LIB.parts},null,2)],{type:'application/json'}));
-      setStatus('自作部品を書き出しました（ほかの端末の「読み込み」で使えます）');return;
+      Nyar.build(nyarApp,{app:'haichi-lib',version:1,types:LIB.types,parts:LIB.parts}).then(function(b){
+        download('SketNyar_自作部品'+Nyar.ext(nyarApp),b);setStatus('自作部品を書き出しました（ほかの端末の「読み込み」で使えます）');
+      });return;
     }
     if(act==='import'){$('#libIn').click();return;}
   }
   $('#libIn').addEventListener('change',function(e){
-    var f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
-    var r=new FileReader();
-    r.onload=function(){
-      var d;try{d=JSON.parse(r.result);}catch(x){setStatus('読み込めません（JSONではありません）',true);return;}
-      if(!d||d.app!=='haichi-lib'){setStatus('自作部品のファイルではありません',true);return;}
+    var f=e.target.files&&e.target.files[0];e.target.value='';if(f)importLibFile(f);
+  });
+  importLibFile=function(f){
+    return readSkFile(f).then(function(d){
+      if(!d)return;
+      if(isDocData(d)){askConfirm('「'+f.name+'」は図のファイルです。\n自作部品ではないので、上の「開く」から開いてください。','閉じる',true);return;}
+      if(!isLibData(d)){setStatus('「'+f.name+'」は自作部品のファイルではありません',true);return;}
       var add=0,ids={};LIB.types.forEach(function(t){ids[t.id]=1;});LIB.parts.forEach(function(p){ids[p.id]=1;});
       (Array.isArray(d.types)?d.types:[]).forEach(function(t){if(t&&/^c_/.test(t.id||'')&&!ids[t.id]){LIB.types.push(t);regType(t);ids[t.id]=1;add++;}});
       (Array.isArray(d.parts)?d.parts:[]).forEach(function(p){if(p&&/^p_/.test(p.id||'')&&!ids[p.id]&&Array.isArray(p.els)&&p.els.length){LIB.parts.push(p);ids[p.id]=1;add++;}});
       if(add&&!saveLib()){setStatus('保存できませんでした（ブラウザの保存容量がいっぱいです）',true);return;}
       buildUser(add>0);setStatus(add?add+'個の自作部品を読み込みました':'新しい自作部品はありませんでした（同じものは読み込み済み）');
-    };
-    r.onerror=function(){setStatus('ファイルを読めませんでした',true);};
-    r.readAsText(f);
-  });
+    });
+  };
   pal.addEventListener('click',function(e){
     var pa=e.target.closest('[data-pa]');
     if(pa){var it0=pa.closest('.pal-item');userAct(pa.dataset.pa,it0?it0.dataset.type:'');return;}
@@ -2270,9 +2272,9 @@ document.addEventListener('keydown',function(e){
 document.addEventListener('keyup',function(e){if(e.key===' ')ui.space=false;});
 
 /* ================= modal ================= */
-function askConfirm(msg,okText){
+function askConfirm(msg,okText,note){
   return new Promise(function(res){
-    $('#mMsg').textContent=msg;$('#mOk').textContent=okText||'OK';$('#modal').hidden=false;$('#mOk').focus();
+    $('#mMsg').textContent=msg;$('#mOk').textContent=okText||'OK';$('#mCancel').hidden=!!note;$('#modal').hidden=false;$('#mOk').focus();
     function done(v){$('#modal').hidden=true;$('#mOk').onclick=null;$('#mCancel').onclick=null;res(v);}
     $('#mOk').onclick=function(){done(true);};$('#mCancel').onclick=function(){done(false);};
   });
@@ -2360,7 +2362,7 @@ function download(name,blob){
 }
 function fname(ext,sfx){var p=(doc.title.project||'無題').replace(/[\\/:*?"<>|]/g,'_'),d=new Date(),q=function(n){return n<10?'0'+n:''+n;};return 'SketNyar_'+p+'_'+d.getFullYear()+q(d.getMonth()+1)+q(d.getDate())+(sfx||'')+ext;}
 function pgSfx(){return (ui.iso?'_等角図':'')+(doc.pages.length>1?'_p'+(doc.cur+1):'');}
-function saveFile(){download(fname('.json'),new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}));setStatus('ファイルに保存しました（全ページ）');}
+function saveFile(){Nyar.build(nyarApp,doc).then(function(b){download(fname(Nyar.ext(nyarApp)),b);setStatus('ファイルに保存しました（全ページ）');});}
 function exportSvg(){download(fname('.svg',pgSfx()),new Blob([buildSvg()],{type:'image/svg+xml'}));setStatus('SVGを書き出しました'+(doc.pages.length>1?'（表示中のページ）':''));}
 function exportPng(){
   var P=pageSize(),sc=2,img=new Image(),sfx=pgSfx();
@@ -2378,16 +2380,43 @@ function printDoc(){
   window.addEventListener('afterprint',clear);
   setTimeout(function(){window.print();},50);
 }
+/* 図と自作部品のファイル: Ore-Apps 共通の Nyar 形式（nyar.js）、拡張子 .sknyar。どちらかは中身の app で見分ける。以前の .json も読める */
+var nyarApp='sketnyar',importLibFile; // importLibFile は部品パレットの中で入れる
+$('#fileIn').accept=$('#libIn').accept=Nyar.accept(nyarApp,'.json','application/json');
+function isDocData(d){return d.app==='haichi'&&Array.isArray(d.els);}
+function isLibData(d){return d.app==='haichi-lib';}
+/* 中身（オブジェクト）を返す。読めない・ほかのアプリのファイルなら知らせて null */
+function readSkFile(f){
+  return Nyar.read(f,[nyarApp]).then(function(n){return n?n.manifest:f.text();}).then(function(t){
+    var d=JSON.parse(t);if(!d||typeof d!=='object')throw Error('format');return d;
+  }).catch(function(e){
+    if(Nyar.isOtherApp(e))Nyar.showOtherApp(e);
+    else setStatus('「'+f.name+'」は読み込めません（SketNyar の .sknyar ファイルではありません）',true);
+    return null;
+  });
+}
+function openDocFile(f){
+  return readSkFile(f).then(function(d){
+    if(!d)return;
+    if(isLibData(d)){askConfirm('「'+f.name+'」は自作部品のファイルです。\n図ではないので、部品の一覧の「自作」にある「読み込み」から使ってください。','閉じる',true);return;}
+    if(!isDocData(d)){setStatus('「'+f.name+'」は図のファイルではありません',true);return;}
+    return askConfirm('「'+f.name+'」を開きます。\n今の図は置き換わります（先に「保存」でファイルに残せます）。','開く').then(function(ok){if(ok)loadDoc(normalize(d),true);});
+  });
+}
 $('#fileIn').addEventListener('change',function(e){
-  var f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
-  var r=new FileReader();
-  r.onload=function(){
-    var d;try{d=JSON.parse(r.result);}catch(x){setStatus('読み込めません（JSONではありません）',true);return;}
-    if(!d||d.app!=='haichi'||!Array.isArray(d.els)){setStatus('この図のファイルではありません',true);return;}
-    askConfirm('「'+f.name+'」を開きます。\n今の図は置き換わります（先に「保存」でファイルに残せます）。','開く').then(function(ok){if(ok)loadDoc(normalize(d),true);});
-  };
-  r.onerror=function(){setStatus('ファイルを読めませんでした',true);};
-  r.readAsText(f);
+  var f=e.target.files&&e.target.files[0];e.target.value='';if(f)openDocFile(f);
+});
+/* インストールしたアプリで .sknyar をダブルクリックしたとき: 図は確認してから開き、自作部品は一覧に足す */
+if('launchQueue' in window)launchQueue.setConsumer(function(p){
+  (p.files||[]).reduce(function(chain,h){
+    return chain.then(function(){return h.getFile();}).then(function(f){
+      return readSkFile(f).then(function(d){
+        if(!d)return;
+        if(isLibData(d))return importLibFile(f);
+        return openDocFile(f);
+      });
+    });
+  },Promise.resolve());
 });
 function loadDoc(d,reset){
   doc=d;ui.sel=null;ui.tool='select';ui.rubber=null;
